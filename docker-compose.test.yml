@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  # Order Service with test profile
+  order-service:
+    build: .
+    container_name: order-service-test
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      DB_HOST: postgres-test
+      DB_NAME: ${DB_NAME}_test
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      LOGGING_LEVEL_ROOT: DEBUG
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    networks:
+      - test-network
+
+  # Test PostgreSQL Database
+  postgres-test:
+    image: postgres:15
+    container_name: order-service-postgres-test
+    environment:
+      POSTGRES_DB: ${DB_NAME}_test
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5438:5432"
+    volumes:
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    networks:
+      - test-network
+    tmpfs:
+      - /var/lib/postgresql/data  # Use tmpfs for faster tests
+
+networks:
+  test-network:
+    driver: bridge

@@ -1,0 +1,37 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Shell scripts must always use LF (Unix) line endings
+*.sh text eol=lf
+
+# Batch files must always use CRLF (Windows) line endings
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Java source files
+*.java text diff=java
+*.gradle text diff=java
+*.properties text
+
+# Web / config files
+*.yml text
+*.yaml text
+*.json text
+*.xml text
+*.md text diff=markdown
+*.sql text
+
+# Docker
+Dockerfile text
+docker-compose*.yml text
+
+# Explicitly declare binary files
+*.jar binary
+*.war binary
+*.class binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary

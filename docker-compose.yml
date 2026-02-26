@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  # Flyway migration service
+  flyway-migration:
+    image: flyway/flyway:10.8.1
+    container_name: order-service-flyway
+    command: -url=jdbc:postgresql://postgres:5432/${DB_NAME} -user=${DB_USER} -password=${DB_PASSWORD} -connectRetries=60 migrate
+    volumes:
+      - ./src/main/resources/db/migration:/flyway/sql
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - order-service-network
+    restart: "no"
+
+  # Order Service
+  order-service:
+    build: .
+    container_name: order-service
+    environment:
+      # Database Configuration
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+      # Keycloak / OAuth2 Configuration
+      # Internal URI: used by the service to fetch JWKS public keys (Docker network)
+      # KEYCLOAK_JWK_URI: http://keycloak:8080/realms/restaurant-backend/protocol/openid-connect/certs
+      KEYCLOAK_JWK_URI: http://host.docker.internal:8090/realms/restaurant-backend/protocol/openid-connect/certs
+      # External URI: must match the 'iss' claim in tokens issued by Keycloak
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/restaurant-backend
+
+      # Logging Configuration
+      LOGGING_LEVEL_ROOT: ${LOGGING_LEVEL_ROOT}
+      LOGGING_LEVEL_COM_ORDERSERVICE: ${LOGGING_LEVEL_COM_ORDERSERVICE}
+
+      # JVM Configuration
+      JAVA_OPTS: ${JAVA_OPTS}
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      flyway-migration:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8083/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    networks:
+      - order-service-network
+    restart: unless-stopped
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    container_name: order-service-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - order-service-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  order-service-network:
+    driver: bridge
